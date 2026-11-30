@@ -74,6 +74,7 @@ public class LoopTimeTest extends OpMode {
         telemetry.addData("Exit Speed Calculated", ShotCalculator.calculate(follower.pose().x(), follower.pose().y(), follower.pose().heading(), 72, 72, POLLEN).exitSpeed);
         telemetry.addData("Hood Angle Calculated", ShotCalculator.calculate(follower.pose().x(), follower.pose().y(), follower.pose().heading(), 72, 72, POLLEN).hoodDeg);
         follower.manual(ManualDrive.fieldCentric(
+
                 -gamepad1.left_stick_y,
                 -gamepad1.left_stick_x,
                 -gamepad1.right_stick_x,
