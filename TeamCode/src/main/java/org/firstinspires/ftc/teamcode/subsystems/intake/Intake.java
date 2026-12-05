@@ -27,4 +27,6 @@ public class Intake extends SubsystemBase {
     public void stop () {
         intakeMotor.set(STOP);
     }
+
+
 }

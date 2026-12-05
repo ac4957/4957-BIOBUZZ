@@ -18,7 +18,6 @@ import com.seattlesolvers.solverslib.util.TelemetryData;
 
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
-
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
 
 @Autonomous
@@ -26,7 +25,7 @@ public class iHaveSoManyProblems extends CommandOpMode {
     private Follower follower;
     private Intake intake;
     private Shooter shooter;
-    TelemetryData telemetryData = new TelemetryData(telemetry);
+    private TelemetryData telemetryData;
 
     // Poses (headings in degrees)
     private final PoseFactory p = PoseFactory.degrees();
@@ -71,26 +70,35 @@ public class iHaveSoManyProblems extends CommandOpMode {
     }
 
     private InstantCommand runIntake() {
-        return new InstantCommand(() -> {
-            intake.takeIn();
-        });
+        return new InstantCommand(() -> intake.takeIn());
     }
 
     private InstantCommand reverseIntake() {
-        return new InstantCommand(() -> {
-            intake.takeOut();
-        });
+        return new InstantCommand(() -> intake.takeOut());
     }
 
-    private InstantCommand shootBall() {
-        return new InstantCommand(() -> {
-            // run shooter
-        });
+    private InstantCommand stopIntake() {
+        return new InstantCommand(() -> intake.stop());
+    }
+
+    /** Time for the flywheel to reach speed and the turret to settle. PLACEHOLDER: tune on the robot. */
+    private static final long SHOOT_TIME_MS = 1000;
+
+    /**
+     * Aims + spins up, then waits. TODO: there is no feeder/kicker yet, so nothing pushes the ball into
+     * the flywheel. Add that mechanism's command between the shoot() and the wait.
+     */
+    private SequentialCommandGroup shootBall() {
+        return new SequentialCommandGroup(
+                new InstantCommand(() -> shooter.shoot()),
+                new WaitCommand(SHOOT_TIME_MS)
+        );
     }
 
     private InstantCommand park() {
         return new InstantCommand(() -> {
-            // nil
+            shooter.stop();
+            intake.stop();
         });
     }
 
@@ -98,9 +106,11 @@ public class iHaveSoManyProblems extends CommandOpMode {
     public void initialize() {
         super.reset();
 
-        // Initialize follower
+        // Initialize follower and subsystems
         follower = Constants.createFollower(hardwareMap);
         intake = new Intake(hardwareMap);
+        shooter = new Shooter(hardwareMap, follower);
+        telemetryData = new TelemetryData(telemetry);
 
         follower.setPose(startPose);
         buildPaths();
@@ -110,25 +120,27 @@ public class iHaveSoManyProblems extends CommandOpMode {
                 // Score preload
                 new FollowPathCommand(follower, scorePreload),
                 shootBall(),
-                new WaitCommand(1000), // Wait 1 second
 
-                // First pickup cycle
+                // First pickup cycle (intake runs while driving onto the ball)
+                runIntake(),
                 new FollowPathCommand(follower, grabPickup1).setGlobalMaxPower(0.5), // Limits this and all future paths (of this follower)
                 // to 50% of max speed, unless a custom maxPower is given
-                runIntake(),
                 new FollowPathCommand(follower, scorePickup1),
+                stopIntake(),
                 shootBall(),
 
                 // Second pickup cycle
-                new FollowPathCommand(follower, grabPickup2),
                 runIntake(),
+                new FollowPathCommand(follower, grabPickup2),
                 new FollowPathCommand(follower, scorePickup2, 1.0), // Overrides maxPower to 100% for this path only
+                stopIntake(),
                 shootBall(),
 
                 // Third pickup cycle
-                new FollowPathCommand(follower, grabPickup3),
                 runIntake(),
+                new FollowPathCommand(follower, grabPickup3),
                 new FollowPathCommand(follower, scorePickup3),
+                stopIntake(),
                 shootBall(),
 
                 // Park

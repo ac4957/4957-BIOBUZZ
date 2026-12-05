@@ -1,0 +1,79 @@
+package org.firstinspires.ftc.teamcode.opmodes.teleop;
+
+import com.pedropathing.follower.Follower;
+import com.pedropathing.follower.ManualDrive;
+import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.seattlesolvers.solverslib.command.CommandOpMode;
+import com.seattlesolvers.solverslib.command.InstantCommand;
+import com.seattlesolvers.solverslib.command.button.GamepadButton;
+import com.seattlesolvers.solverslib.gamepad.GamepadEx;
+import com.seattlesolvers.solverslib.gamepad.GamepadKeys;
+
+import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
+import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
+
+/**
+ * Driving goes through the Pedro follower (not the Drive subsystem), because the follower owns the same
+ * drive motors and would otherwise stop them every loop.
+ */
+@TeleOp(name = "ManualMakeSureToPrayWithShooter", group = "Competition")
+public class ManualMakeSureToPrayWithShooter extends CommandOpMode {
+    private Intake intake;
+    private Shooter shooter;
+    private Follower follower;
+    private GamepadEx gamepadOne;
+
+    @Override
+    public void initialize() {
+        super.reset();
+
+        gamepadOne = new GamepadEx(gamepad1);
+        intake = new Intake(hardwareMap);
+
+        // The follower is required for driving, so let it throw if the drivetrain/pinpoint config is wrong.
+        follower = Constants.createFollower(hardwareMap);
+        shooter = new Shooter(hardwareMap, follower);
+
+        // Intake controls (DPAD)
+        new GamepadButton(gamepadOne, GamepadKeys.Button.DPAD_UP)
+                .whenPressed(new InstantCommand(intake::takeIn));
+
+        new GamepadButton(gamepadOne, GamepadKeys.Button.DPAD_LEFT)
+                .whenPressed(new InstantCommand(intake::takeOut));
+
+        new GamepadButton(gamepadOne, GamepadKeys.Button.DPAD_DOWN)
+                .whenPressed(new InstantCommand(intake::stop));
+
+        // Shooter controls
+        // Right Bumper: Auto-Detect ball (Pollen/Nectar), calculate trajectory, and spin up / aim
+        new GamepadButton(gamepadOne, GamepadKeys.Button.RIGHT_BUMPER)
+                .whenPressed(new InstantCommand(shooter::shoot, shooter));
+
+        // X Button: Stop shooter motors
+        new GamepadButton(gamepadOne, GamepadKeys.Button.X)
+                .whenPressed(new InstantCommand(shooter::stop, shooter));
+    }
+
+    @Override
+    public void run() {
+        super.run();
+
+        // Read the sticks every loop, then let the follower apply them
+        follower.manual(ManualDrive.fieldCentric(
+                -gamepad1.left_stick_y,
+                -gamepad1.left_stick_x,
+                -gamepad1.right_stick_x,
+                follower.pose().heading()
+        ));
+        follower.update();
+
+        telemetry.addData("Detected Ball", shooter.isPollen() ? "POLLEN" : "NECTAR");
+        telemetry.addData("Last Shot Possible", shooter.lastShotPossible());
+        telemetry.addData("Turret At Target", shooter.turretAtTarget());
+        telemetry.addData("X", follower.pose().x());
+        telemetry.addData("Y", follower.pose().y());
+        telemetry.addData("Heading (deg)", Math.toDegrees(follower.pose().heading()));
+        telemetry.update();
+    }
+}
