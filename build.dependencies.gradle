@@ -13,8 +13,9 @@ dependencies {
     implementation 'org.firstinspires.ftc:Hardware:12.0.0'
     implementation 'org.firstinspires.ftc:FtcCommon:12.0.0'
     implementation 'org.firstinspires.ftc:Vision:12.0.0'
-    implementation 'androidx.appcompat:appcompat:1.8.0'
-    implementation 'com.pedropathing.ivy:pedro:1.1.1'
+    // Keep at 1.2.0 (FTC SDK default). 1.7+/1.8 pull in org.jspecify, whose annotations use
+    // ElementType.MODULE (Java 9), which crashes the RC app on the Control Hub's Android 7.1.
+    implementation 'androidx.appcompat:appcompat:1.2.0'
 
 }
 

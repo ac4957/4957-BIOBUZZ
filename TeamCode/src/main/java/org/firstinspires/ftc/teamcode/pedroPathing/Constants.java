@@ -23,11 +23,14 @@ import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
  */
 public class Constants {
     public static MecanumConfig drivetrainConfig = new MecanumConfig(c -> {
-        c.frontLeftName.set("lf");
-        c.backLeftName.set("lr");
-        c.frontRightName.set("rf");
-        c.backRightName.set("rr");
+        // Slots = PHYSICAL wheel positions; the hub config names match the real wheels.
+        c.frontLeftName.set("frontLeftMotor");
+        c.backLeftName.set("backLeftMotor");
+        c.frontRightName.set("frontRightMotor");
+        c.backRightName.set("backRightMotor");
 
+        // Left side REVERSE, right side FORWARD (positive power = robot drives forward on every wheel).
+        // If the robot drives backwards, flip ALL four; never flip one diagonal pair.
         c.frontLeftDirection.set(DcMotorSimple.Direction.REVERSE);
         c.backLeftDirection.set(DcMotorSimple.Direction.REVERSE);
         c.frontRightDirection.set(DcMotorSimple.Direction.FORWARD);

@@ -71,6 +71,11 @@ public class ManualMakeSureToPrayWithShooter extends CommandOpMode {
         telemetry.addData("Detected Ball", shooter.isPollen() ? "POLLEN" : "NECTAR");
         telemetry.addData("Last Shot Possible", shooter.lastShotPossible());
         telemetry.addData("Turret At Target", shooter.turretAtTarget());
+        if (shooter.lastShot() != null) {
+            telemetry.addData("Behind opening (0-1)", "%.2f", shooter.lastShot().behind);
+            telemetry.addData("Hood (deg)", "%.1f", shooter.lastShot().hoodDeg);
+            telemetry.addData("Entry angle (deg)", "%.1f", shooter.lastShot().entryDeg);
+        }
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());
         telemetry.addData("Heading (deg)", Math.toDegrees(follower.pose().heading()));
