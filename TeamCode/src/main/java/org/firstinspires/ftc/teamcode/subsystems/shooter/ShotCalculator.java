@@ -104,6 +104,15 @@ public class ShotCalculator {
     public static double MAX_ENTRY_ANGLE_BEHIND_DEG = -45.0;   // PLACEHOLDER: tune by testing
 
     /**
+     * Shooting while moving: the ball keeps the launcher's velocity, so we aim at a "virtual target" shifted
+     * against that velocity by (velocity x flight time). The flight time depends on the aim point, so this
+     * is repeated a few times (it settles fast).
+     */
+    public static int MOVING_SHOT_ITERATIONS = 3;
+    /** Launcher speeds below this (in/s) are treated as standing still, to ignore localizer noise. */
+    public static double MIN_LEAD_SPEED = 2.0;
+
+    /**
      * FRONT launcher, fires NECTAR. ALL VALUES ARE PLACEHOLDERS: measure on the robot.
      * The turrets are stacked on the same spot, so both use the same offsetX/offsetY; only z differs.
      */
@@ -143,9 +152,13 @@ public class ShotCalculator {
         public final double exitSpeed;       // v: ball exit speed in inches/second
         public final double entryDeg;        // angle the ball arrives at the cell (negative = falling)
         public final double behind;          // 0 = in front of (or beside) the opening, 1 = directly behind it
+        public final double flightTime;      // seconds from launch to the cell (NaN if impossible)
+        public final double aimX;            // the (virtual) point actually aimed at; equals the target when still
+        public final double aimY;
 
         Shot(boolean possible, double headingRad, double turretRad, double distance,
-             double hoodDeg, double exitSpeed, double entryDeg, double behind) {
+             double hoodDeg, double exitSpeed, double entryDeg, double behind,
+             double flightTime, double aimX, double aimY) {
             this.possible = possible;
             this.headingRad = headingRad;
             this.turretRad = turretRad;
@@ -154,6 +167,9 @@ public class ShotCalculator {
             this.exitSpeed = exitSpeed;
             this.entryDeg = entryDeg;
             this.behind = behind;
+            this.flightTime = flightTime;
+            this.aimX = aimX;
+            this.aimY = aimY;
         }
     }
 
@@ -169,13 +185,30 @@ public class ShotCalculator {
         return calculate(launcherFor(ball), robotX, robotY, robotHeading, targetX, targetY, openingFacingRad);
     }
 
+    /** Shot for the launcher that fires this ball, leading the target for the robot's field velocity. */
+    public static Shot calculate(double robotX, double robotY, double robotHeading,
+                                 double robotVx, double robotVy, double robotOmega,
+                                 double targetX, double targetY, double openingFacingRad, Ball ball) {
+        return calculate(launcherFor(ball), robotX, robotY, robotHeading, robotVx, robotVy, robotOmega,
+                targetX, targetY, openingFacingRad);
+    }
+
+    /** One launcher, robot standing still. */
+    public static Shot calculate(Launcher launcher, double robotX, double robotY, double robotHeading,
+                                 double targetX, double targetY, double openingFacingRad) {
+        return calculate(launcher, robotX, robotY, robotHeading, 0, 0, 0, targetX, targetY, openingFacingRad);
+    }
+
     /**
-     * The main calculation, for one specific launcher.
+     * The main calculation, for one specific launcher, with the robot possibly moving.
      *
      * @param launcher     which launcher is shooting (its position, height and limits)
      * @param robotX       robot X on the field (from your localizer)
      * @param robotY       robot Y on the field
      * @param robotHeading robot heading in radians
+     * @param robotVx      robot FIELD-frame X velocity (in/s), e.g. follower.velocity().vx
+     * @param robotVy      robot FIELD-frame Y velocity (in/s), e.g. follower.velocity().vy
+     * @param robotOmega   robot turn rate (rad/s, counter-clockwise +), e.g. follower.velocity().omega
      * @param targetX      X of the upward CELL opening center
      * @param targetY      Y of the upward CELL opening center
      * @param openingFacingRad field direction the opening faces (radians, 0 = +X, counter-clockwise +).
@@ -183,17 +216,57 @@ public class ShotCalculator {
      *                     Pass Double.NaN to ignore it (always treated as in front).
      */
     public static Shot calculate(Launcher launcher, double robotX, double robotY, double robotHeading,
+                                 double robotVx, double robotVy, double robotOmega,
                                  double targetX, double targetY, double openingFacingRad) {
 
-        // --- Step 1: where is this launcher on the field? ---
+        // --- Step 1: where is this launcher on the field, and how fast is it moving? ---
         double cosH = Math.cos(robotHeading);
         double sinH = Math.sin(robotHeading);
-        double shooterX = robotX + launcher.offsetX * cosH - launcher.offsetY * sinH;
-        double shooterY = robotY + launcher.offsetX * sinH + launcher.offsetY * cosH;
+        double rx = launcher.offsetX * cosH - launcher.offsetY * sinH;   // launcher offset, field frame
+        double ry = launcher.offsetX * sinH + launcher.offsetY * cosH;
+        double shooterX = robotX + rx;
+        double shooterY = robotY + ry;
+        // Launcher velocity = robot velocity + the extra speed from the robot spinning (omega x r)
+        double launcherVx = robotVx - robotOmega * ry;
+        double launcherVy = robotVy + robotOmega * rx;
+        boolean moving = Math.hypot(launcherVx, launcherVy) >= MIN_LEAD_SPEED;
 
-        // --- Step 2: direction (phi), distance (d), height (h) ---
-        double dx = targetX - shooterX;
-        double dy = targetY - shooterY;
+        // --- Step 2: how far behind the opening is the launcher? ---
+        // The ball's path over the ground still ends at the REAL target, so use that here.
+        // (target -> launcher) is the direction the ball comes FROM. Compare it with the way the opening
+        // faces: same way = in front (0), sideways = 0, opposite = directly behind (1).
+        double realDx = targetX - shooterX;
+        double realDy = targetY - shooterY;
+        double realD = Math.hypot(realDx, realDy);
+        double behind = 0;
+        if (!Double.isNaN(openingFacingRad) && realD > 1e-6) {
+            double fromAngle = Math.atan2(-realDy, -realDx);
+            behind = Math.max(0, -Math.cos(fromAngle - openingFacingRad));
+        }
+
+        // --- Step 3: solve, then shift the aim point against the launcher's velocity and re-solve ---
+        Shot shot = solve(launcher, shooterX, shooterY, robotHeading, targetX, targetY, realD, behind);
+        if (moving) {
+            for (int i = 0; i < MOVING_SHOT_ITERATIONS; i++) {
+                if (!(shot.flightTime > 0)) break;   // no valid flight time to lead with
+                double aimX = targetX - launcherVx * shot.flightTime;
+                double aimY = targetY - launcherVy * shot.flightTime;
+                shot = solve(launcher, shooterX, shooterY, robotHeading, aimX, aimY, realD, behind);
+            }
+        }
+        return shot;
+    }
+
+    /**
+     * Solves one shot from the launcher at (shooterX, shooterY) aimed at (aimX, aimY), as if standing still.
+     * realD is the distance to the REAL target: when leading a moving shot, the ball covers realD over the
+     * ground while the calculation uses the aim distance d, so entry angles are scaled by realD / d.
+     */
+    private static Shot solve(Launcher launcher, double shooterX, double shooterY, double robotHeading,
+                              double aimX, double aimY, double realD, double behind) {
+        // --- direction (phi), distance (d), height (h) ---
+        double dx = aimX - shooterX;
+        double dy = aimY - shooterY;
         double d = Math.hypot(dx, dy);
         double heading = Math.atan2(dy, dx);
         // Turret angle measured from where THIS turret points at encoder 0 (forward or backward)
@@ -203,45 +276,43 @@ public class ShotCalculator {
         double minHood = Math.toRadians(launcher.minHoodDeg);
         double maxHood = Math.toRadians(launcher.maxHoodDeg);
 
-        // --- Step 2b: how far behind the opening is the launcher? ---
-        // (target -> launcher) is the direction the ball comes FROM. Compare it with the way the opening
-        // faces: same way = in front (0), sideways = 0, opposite = directly behind (1).
-        double behind = 0;
-        if (!Double.isNaN(openingFacingRad) && d > 1e-6) {
-            double fromAngle = Math.atan2(-dy, -dx);
-            behind = Math.max(0, -Math.cos(fromAngle - openingFacingRad));
-        }
+        // Ground slope = (slope in this calculation) / scale. Same vertical motion, different horizontal speed.
+        double scale = (d > 1e-6 && realD > 1e-6) ? realD / d : 1.0;
         double wantedEntryDeg = lerp(ENTRY_ANGLE_DEG, ENTRY_ANGLE_BEHIND_DEG, behind);
         double maxEntryDeg = lerp(MAX_ENTRY_ANGLE_DEG, MAX_ENTRY_ANGLE_BEHIND_DEG, behind);
 
-        // --- Step 3: the ideal hood angle (steep entry), kept inside the hood's limits ---
+        // --- the ideal hood angle (steep entry), kept inside the hood's limits ---
         // tan(theta) = 2h/d - tan(alpha). Steeper alpha (behind the opening) -> higher theta.
-        double tanAlpha = Math.tan(Math.toRadians(wantedEntryDeg));
+        double tanAlpha = Math.tan(Math.toRadians(wantedEntryDeg)) * scale;
         double theta = clamp(Math.atan(2 * h / d - tanAlpha), minHood, maxHood);
 
-        // --- Step 4: the exit speed that angle needs ---
+        // --- the exit speed that angle needs ---
         double v = speedForAngle(d, h, theta);
         if (Double.isNaN(v)) {
             // Even the steepest hood angle can't get up to the cell from here (too close).
-            return new Shot(false, heading, turret, d, Math.toDegrees(theta), 0, Double.NaN, behind);
+            return new Shot(false, heading, turret, realD, Math.toDegrees(theta), 0, Double.NaN, behind,
+                    Double.NaN, aimX, aimY);
         }
 
-        // --- Step 5: if the flywheel can't give that speed, use its limit and re-solve the angle ---
+        // --- if the flywheel can't give that speed, use its limit and re-solve the angle ---
         if (v > launcher.maxExitSpeed || v < launcher.minExitSpeed) {
             v = clamp(v, launcher.minExitSpeed, launcher.maxExitSpeed);
             theta = angleForSpeed(d, h, v, minHood, maxHood);
             if (Double.isNaN(theta)) {
                 // No hood angle works at this speed: too far, or too close.
-                return new Shot(false, heading, turret, d, 0, v, Double.NaN, behind);
+                return new Shot(false, heading, turret, realD, 0, v, Double.NaN, behind,
+                        Double.NaN, aimX, aimY);
             }
         }
 
-        // --- Step 6: the ball must be falling steeply enough when it reaches the cell ---
-        // Slope at the target is 2h/d - tan(theta); positive means the ball is still rising.
-        double entryDeg = Math.toDegrees(Math.atan(2 * h / d - Math.tan(theta)));
+        // --- the ball must be falling steeply enough when it reaches the cell ---
+        // Slope at the aim point is 2h/d - tan(theta); positive means the ball is still rising.
+        double entryDeg = Math.toDegrees(Math.atan((2 * h / d - Math.tan(theta)) / scale));
         boolean possible = entryDeg <= maxEntryDeg;
+        double flightTime = d / (v * Math.cos(theta));
 
-        return new Shot(possible, heading, turret, d, Math.toDegrees(theta), v, entryDeg, behind);
+        return new Shot(possible, heading, turret, realD, Math.toDegrees(theta), v, entryDeg, behind,
+                flightTime, aimX, aimY);
     }
 
     /**

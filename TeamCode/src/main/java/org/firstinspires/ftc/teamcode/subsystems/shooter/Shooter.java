@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.subsystems.shooter;
 import android.graphics.Color;
 
 import com.pedropathing.follower.Follower;
+import com.pedropathing.math.Velocity;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.NormalizedColorSensor;
@@ -72,6 +73,8 @@ public class Shooter extends SubsystemBase {
     public static double FLYWHEEL_TICKS_PER_REV = 28.0;
     /** Ball exit speed / wheel surface speed. Usually ~0.4-0.6; measure it. */
     public static double LAUNCH_EFFICIENCY = 0.5;
+    /** Lead shots for the robot's velocity (shoot while moving). Turn off to aim as if standing still. */
+    public static boolean LEAD_MOVING_SHOTS = true;
     /** Flywheel counts as "at speed" within this many ticks/s of its target. */
     public static double FLYWHEEL_TOLERANCE_TICKS_PER_SEC = 50;
     // =========================================================================
@@ -254,8 +257,15 @@ public class Shooter extends SubsystemBase {
             lastShotPossible = false;
             return;
         }
+        // Field-frame velocity from the localizer (Pinpoint), used to lead shots while moving
+        Velocity vel = LEAD_MOVING_SHOTS ? follower.velocity() : null;
+        double vx = vel != null ? vel.vx : 0;
+        double vy = vel != null ? vel.vy : 0;
+        double omega = vel != null ? vel.omega : 0;
+
         ShotCalculator.Shot shot = ShotCalculator.calculate(
                 follower.pose().x(), follower.pose().y(), follower.pose().heading(),
+                vx, vy, omega,
                 targetX, targetY, targetFacingRad, ball
         );
         applyShot(shot, ball);

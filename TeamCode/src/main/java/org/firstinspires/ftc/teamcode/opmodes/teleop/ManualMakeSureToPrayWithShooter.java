@@ -75,6 +75,8 @@ public class ManualMakeSureToPrayWithShooter extends CommandOpMode {
             telemetry.addData("Behind opening (0-1)", "%.2f", shooter.lastShot().behind);
             telemetry.addData("Hood (deg)", "%.1f", shooter.lastShot().hoodDeg);
             telemetry.addData("Entry angle (deg)", "%.1f", shooter.lastShot().entryDeg);
+            telemetry.addData("Flight time (s)", "%.2f", shooter.lastShot().flightTime);
+            telemetry.addData("Aim point", "(%.1f, %.1f)", shooter.lastShot().aimX, shooter.lastShot().aimY);
         }
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());

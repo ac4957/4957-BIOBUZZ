@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode.opmodes.teleop;
 
 import static org.firstinspires.ftc.teamcode.subsystems.shooter.ShotCalculator.Ball.POLLEN;
 
+import com.pedropathing.api.PoseFactory;
 import com.pedropathing.follower.Follower;
 import com.pedropathing.follower.ManualDrive;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -26,13 +27,14 @@ public class ManualMakeSureToPray extends CommandOpMode {
     private ShotCalculator.Shot currshot;
 
     // Goal location for the shot calculator. Keep in sync with Shooter's targetX/targetY.
-    private static final double TARGET_X = 0;
+    private static final double TARGET_X = 68.0;
     private static final double TARGET_Y = 66.5;
 
     @Override
     public void initialize() {
 
         follower = Constants.createFollower(hardwareMap);
+        follower.setPose(PoseFactory.degrees().of(0, 0, -44.4)); // garden, front facing the goal
         //shooter = new Shooter(hardwareMap, follower);
         //intake = new Intake(hardwareMap);
 
