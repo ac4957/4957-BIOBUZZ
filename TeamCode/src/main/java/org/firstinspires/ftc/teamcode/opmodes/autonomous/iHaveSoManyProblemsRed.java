@@ -17,6 +17,7 @@ import com.seattlesolvers.solverslib.util.TelemetryData;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.ShotCalculator;
 
 /** Mirror of iHaveSoManyProblemsBlue across the field centerline (x -> 144 - x, heading -> 180 - heading). */
 @Autonomous
@@ -115,9 +116,8 @@ public class iHaveSoManyProblemsRed extends CommandOpMode {
         telemetryData.addData("X", follower.pose().x());
         telemetryData.addData("Y", follower.pose().y());
         telemetryData.addData("Heading", follower.pose().heading());
-        telemetryData.addData("Shot possible", shooter.lastShotPossible());
-        telemetryData.addData("Turret at target", shooter.turretAtTarget());
-        telemetryData.addData("Flywheel at speed", shooter.flywheelAtSpeed());
+        telemetryData.addData("Nectar ready", shooter.readyToFire(ShotCalculator.Ball.NECTAR));
+        telemetryData.addData("Pollen ready", shooter.readyToFire(ShotCalculator.Ball.POLLEN));
         telemetryData.update();
     }
 }

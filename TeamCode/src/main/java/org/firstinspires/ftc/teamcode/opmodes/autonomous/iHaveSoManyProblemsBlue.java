@@ -18,12 +18,13 @@ import com.seattlesolvers.solverslib.util.TelemetryData;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.ShotCalculator;
 
 @Autonomous
 public class iHaveSoManyProblemsBlue extends CommandOpMode {
     private Follower follower;
-    private Intake intake;
-    private Shooter shooter;
+    //private Intake intake;
+    //private Shooter shooter;
     private TelemetryData telemetryData;
 
     // Poses (headings in degrees)
@@ -54,7 +55,7 @@ public class iHaveSoManyProblemsBlue extends CommandOpMode {
         ).linear(pickup3Pose, parkPose);
     }
 
-    private InstantCommand runIntake() {
+    /*private InstantCommand runIntake() {
         return new InstantCommand(() -> intake.takeIn());
     }
 
@@ -68,10 +69,10 @@ public class iHaveSoManyProblemsBlue extends CommandOpMode {
 
     private InstantCommand park() {
         return new InstantCommand(() -> {
-            shooter.stop();
-            intake.stop();
+            //shooter.stop();
+            //intake.stop();
         });
-    }
+    }*/
 
     @Override
     public void initialize() {
@@ -79,8 +80,8 @@ public class iHaveSoManyProblemsBlue extends CommandOpMode {
 
         // Initialize follower and subsystems
         follower = Constants.createFollower(hardwareMap);
-        intake = new Intake(hardwareMap);
-        shooter = new Shooter(hardwareMap, follower);
+        //intake = new Intake(hardwareMap);
+        //shooter = new Shooter(hardwareMap, follower);
         telemetryData = new TelemetryData(telemetry);
 
         follower.setPose(startPose);
@@ -89,8 +90,8 @@ public class iHaveSoManyProblemsBlue extends CommandOpMode {
         // Create the autonomous command sequence
         SequentialCommandGroup autonomousSequence = new SequentialCommandGroup(
                 // Shooters aim + spin up and the intake runs for the whole auto; park() stops both.
-                new InstantCommand(shooter::startTracking),
-                runIntake(),
+                //new InstantCommand(shooter::startTracking),
+                //runIntake(),
 
                 // Drive the pickups
                 new FollowPathCommand(follower, grabGarden),
@@ -99,8 +100,8 @@ public class iHaveSoManyProblemsBlue extends CommandOpMode {
                 new FollowPathCommand(follower, grabPickup3),
 
                 // Park
-                new FollowPathCommand(follower, park, false), // park with holdEnd false
-                park()
+                new FollowPathCommand(follower, park, false) // park with holdEnd false
+                //park()
         );
 
         // Schedule the autonomous sequence
@@ -117,9 +118,8 @@ public class iHaveSoManyProblemsBlue extends CommandOpMode {
         telemetryData.addData("X", follower.pose().x());
         telemetryData.addData("Y", follower.pose().y());
         telemetryData.addData("Heading", follower.pose().heading());
-        telemetryData.addData("Shot possible", shooter.lastShotPossible());
-        telemetryData.addData("Turret at target", shooter.turretAtTarget());
-        telemetryData.addData("Flywheel at speed", shooter.flywheelAtSpeed());
+        //telemetryData.addData("Nectar ready", shooter.readyToFire(ShotCalculator.Ball.NECTAR));
+        //telemetryData.addData("Pollen ready", shooter.readyToFire(ShotCalculator.Ball.POLLEN));
         telemetryData.update();
     }
 }

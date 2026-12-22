@@ -12,6 +12,7 @@ import com.seattlesolvers.solverslib.gamepad.GamepadKeys;
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.ShotCalculator;
 
 /**
  * Driving goes through the Pedro follower (not the Drive subsystem), because the follower owns the same
@@ -46,7 +47,7 @@ public class ManualMakeSureToPrayWithShooter extends CommandOpMode {
                 .whenPressed(new InstantCommand(intake::stop));
 
         // Shooter controls
-        // Right Bumper: Auto-Detect ball (Pollen/Nectar), calculate trajectory, and spin up / aim
+        // Right Bumper: calculate both shots, aim both turrets/hoods and spin up both flywheels
         new GamepadButton(gamepadOne, GamepadKeys.Button.RIGHT_BUMPER)
                 .whenPressed(new InstantCommand(shooter::shoot, shooter));
 
@@ -68,19 +69,27 @@ public class ManualMakeSureToPrayWithShooter extends CommandOpMode {
         ));
         follower.update();
 
-        telemetry.addData("Detected Ball", shooter.isPollen() ? "POLLEN" : "NECTAR");
-        telemetry.addData("Last Shot Possible", shooter.lastShotPossible());
-        telemetry.addData("Turret At Target", shooter.turretAtTarget());
-        if (shooter.lastShot() != null) {
-            telemetry.addData("Behind opening (0-1)", "%.2f", shooter.lastShot().behind);
-            telemetry.addData("Hood (deg)", "%.1f", shooter.lastShot().hoodDeg);
-            telemetry.addData("Entry angle (deg)", "%.1f", shooter.lastShot().entryDeg);
-            telemetry.addData("Flight time (s)", "%.2f", shooter.lastShot().flightTime);
-            telemetry.addData("Aim point", "(%.1f, %.1f)", shooter.lastShot().aimX, shooter.lastShot().aimY);
-        }
+        addLauncherTelemetry(ShotCalculator.Ball.NECTAR, "Nectar (front)");
+        addLauncherTelemetry(ShotCalculator.Ball.POLLEN, "Pollen (back)");
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());
         telemetry.addData("Heading (deg)", Math.toDegrees(follower.pose().heading()));
         telemetry.update();
+    }
+
+    private void addLauncherTelemetry(ShotCalculator.Ball ball, String label) {
+        telemetry.addLine("--- " + label + " ---");
+        telemetry.addData("Shot possible", shooter.lastShotPossible(ball));
+        telemetry.addData("Turret at target", shooter.turretAtTarget(ball));
+        telemetry.addData("Flywheel at speed", shooter.flywheelAtSpeed(ball));
+        ShotCalculator.Shot shot = shooter.lastShot(ball);
+        if (shot != null) {
+            telemetry.addData("Turret (deg)", "%.1f", Math.toDegrees(shot.turretRad));
+            telemetry.addData("Hood (deg)", "%.1f", shot.hoodDeg);
+            telemetry.addData("Entry angle (deg)", "%.1f", shot.entryDeg);
+            telemetry.addData("Behind opening (0-1)", "%.2f", shot.behind);
+            telemetry.addData("Flight time (s)", "%.2f", shot.flightTime);
+            telemetry.addData("Aim point", "(%.1f, %.1f)", shot.aimX, shot.aimY);
+        }
     }
 }
