@@ -21,11 +21,11 @@ import org.firstinspires.ftc.teamcode.subsystems.shooter.ShotCalculator;
 
 @TeleOp(name = "ManualMakeSureToPray", group = "Competition")
 public class ManualMakeSureToPray extends CommandOpMode {
-    //private Intake intake;
+    private Intake intake;
     private Follower follower;
     //private Shooter shooter;
     private ShotCalculator.Shot currshot;
-
+    private GamepadEx gamepadOne;
     // Goal location for the shot calculator. Keep in sync with Shooter's targetX/targetY.
     private static final double TARGET_X = 68.0;
     private static final double TARGET_Y = 66.5;
@@ -36,10 +36,11 @@ public class ManualMakeSureToPray extends CommandOpMode {
         follower = Constants.createFollower(hardwareMap);
         follower.setPose(PoseFactory.degrees().of(0, 0, -44.4)); // garden, front facing the goal
         //shooter = new Shooter(hardwareMap, follower);
-        //intake = new Intake(hardwareMap);
+        intake = new Intake(hardwareMap);
+        register(intake);
+        gamepadOne = new GamepadEx(gamepad1);
 
-
-        /*new GamepadButton(gamepadOne, GamepadKeys.Button.DPAD_UP)
+        new GamepadButton(gamepadOne, GamepadKeys.Button.DPAD_UP)
                 .whenPressed(new InstantCommand(intake::takeIn));
 
         new GamepadButton(gamepadOne, GamepadKeys.Button.DPAD_LEFT)
@@ -47,7 +48,7 @@ public class ManualMakeSureToPray extends CommandOpMode {
 
         new GamepadButton(gamepadOne, GamepadKeys.Button.DPAD_DOWN)
                 .whenPressed(new InstantCommand(intake::stop));
-        */
+
     }
     @Override
     public void run(){
