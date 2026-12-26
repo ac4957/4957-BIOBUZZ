@@ -175,6 +175,8 @@ public class iDontHaveAnyProblemsRed extends CommandOpMode {
         telemetryData.addData("Shot possible", shooter.lastShotPossible());
         telemetryData.addData("Heading error (deg)", Math.toDegrees(shooter.headingError()));
         telemetryData.addData("Aimed", shooter.aimedAtTarget());
+        telemetryData.addData("Flywheel target (ticks/s)", shooter.getTargetVelocity());
+        telemetryData.addData("Flywheel velocity (ticks/s)", shooter.getVelocity());
         telemetryData.addData("Flywheel at speed", shooter.flywheelAtSpeed());
         telemetryData.addData("Ready to fire", shooter.readyToFire());
         telemetryData.update();

@@ -11,7 +11,7 @@ import com.seattlesolvers.solverslib.gamepad.GamepadKeys;
 
 import org.firstinspires.ftc.teamcode.pedroPathing.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.intake.Intake;
-import org.firstinspires.ftc.teamcode.subsystems.shooter.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.shooter.FixedShooter;
 import org.firstinspires.ftc.teamcode.subsystems.shooter.ShotCalculator;
 
 /**
@@ -21,7 +21,11 @@ import org.firstinspires.ftc.teamcode.subsystems.shooter.ShotCalculator;
 @TeleOp(name = "ManualMakeSureToPrayWithShooter", group = "Competition")
 public class ManualMakeSureToPrayWithShooter extends CommandOpMode {
     private Intake intake;
-    private Shooter shooter;
+    private FixedShooter shooter;
+
+    // Goal location for the shot calculator (same as the autos)
+    private static final double TARGET_X = 68.0;
+    private static final double TARGET_Y = 66.5;
     private Follower follower;
     private GamepadEx gamepadOne;
 
@@ -34,7 +38,9 @@ public class ManualMakeSureToPrayWithShooter extends CommandOpMode {
 
         // The follower is required for driving, so let it throw if the drivetrain/pinpoint config is wrong.
         follower = Constants.createFollower(hardwareMap);
-        shooter = new Shooter(hardwareMap, follower);
+        shooter = new FixedShooter(hardwareMap, follower);
+        shooter.setTarget(TARGET_X, TARGET_Y, Double.NaN);
+        register(intake, shooter); // shooter.periodic() runs the flywheel PIDF every loop
 
         // Intake controls (DPAD)
         new GamepadButton(gamepadOne, GamepadKeys.Button.DPAD_UP)
@@ -47,11 +53,12 @@ public class ManualMakeSureToPrayWithShooter extends CommandOpMode {
                 .whenPressed(new InstantCommand(intake::stop));
 
         // Shooter controls
-        // Right Bumper: calculate both shots, aim both turrets/hoods and spin up both flywheels
+        // Right Bumper: keep the flywheel/hood at the shot calculator's speed for the current pose
+        // (the robot has to be turned to face the goal; see "Turn to aim" in telemetry)
         new GamepadButton(gamepadOne, GamepadKeys.Button.RIGHT_BUMPER)
-                .whenPressed(new InstantCommand(shooter::shoot, shooter));
+                .whenPressed(new InstantCommand(shooter::startTracking, shooter));
 
-        // X Button: Stop shooter motors
+        // X Button: Stop the flywheel
         new GamepadButton(gamepadOne, GamepadKeys.Button.X)
                 .whenPressed(new InstantCommand(shooter::stop, shooter));
     }
@@ -69,22 +76,25 @@ public class ManualMakeSureToPrayWithShooter extends CommandOpMode {
         ));
         follower.update();
 
-        addLauncherTelemetry(ShotCalculator.Ball.NECTAR, "Nectar (front)");
-        addLauncherTelemetry(ShotCalculator.Ball.POLLEN, "Pollen (back)");
+        addShooterTelemetry();
         telemetry.addData("X", follower.pose().x());
         telemetry.addData("Y", follower.pose().y());
         telemetry.addData("Heading (deg)", Math.toDegrees(follower.pose().heading()));
         telemetry.update();
     }
 
-    private void addLauncherTelemetry(ShotCalculator.Ball ball, String label) {
-        telemetry.addLine("--- " + label + " ---");
-        telemetry.addData("Shot possible", shooter.lastShotPossible(ball));
-        telemetry.addData("Turret at target", shooter.turretAtTarget(ball));
-        telemetry.addData("Flywheel at speed", shooter.flywheelAtSpeed(ball));
-        ShotCalculator.Shot shot = shooter.lastShot(ball);
+    private void addShooterTelemetry() {
+        telemetry.addLine("--- Shooter ---");
+        telemetry.addData("Tracking", shooter.isTracking());
+        telemetry.addData("Shot possible", shooter.lastShotPossible());
+        telemetry.addData("Turn to aim (deg)", "%.1f", Math.toDegrees(shooter.headingError()));
+        telemetry.addData("Aimed", shooter.aimedAtTarget());
+        telemetry.addData("Flywheel target (ticks/s)", "%.0f", shooter.getTargetVelocity());
+        telemetry.addData("Flywheel velocity (ticks/s)", "%.0f", shooter.getVelocity());
+        telemetry.addData("Flywheel at speed", shooter.flywheelAtSpeed());
+        telemetry.addData("Ready to fire", shooter.readyToFire());
+        ShotCalculator.Shot shot = shooter.lastShot();
         if (shot != null) {
-            telemetry.addData("Turret (deg)", "%.1f", Math.toDegrees(shot.turretRad));
             telemetry.addData("Hood (deg)", "%.1f", shot.hoodDeg);
             telemetry.addData("Entry angle (deg)", "%.1f", shot.entryDeg);
             telemetry.addData("Behind opening (0-1)", "%.2f", shot.behind);

@@ -6,6 +6,7 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.seattlesolvers.solverslib.command.SubsystemBase;
+import com.seattlesolvers.solverslib.hardware.motors.Motor;
 import com.seattlesolvers.solverslib.hardware.motors.MotorEx;
 
 /**
@@ -15,10 +16,12 @@ import com.seattlesolvers.solverslib.hardware.motors.MotorEx;
  * Use robotHeadingToAim() to get the field heading the robot should turn to (e.g. follower.hold(...)),
  * and readyToFire() goes true once the robot is facing that heading and the flywheel is at speed.
  *
+ * The flywheel speed is held by FlywheelPIDF (tune it live in FTC Dashboard). periodic() runs the PIDF
+ * every loop, so this subsystem MUST be register()ed and the OpMode must call super.run().
+ *
  * Hardware config names:
- *   flywheel: "pollenMotor"  (required)
+ *   flywheel: FLYWHEEL_NAME ("shooter", required)
  *   hood:     "pollenHood"   (optional)
- * Uses the same names as Shooter / PollenShooter, so only create one of them per OpMode.
  */
 public class FixedShooter extends SubsystemBase {
 
@@ -27,6 +30,7 @@ public class FixedShooter extends SubsystemBase {
     private final MotorEx flywheel;
     private final Servo hood;       // null if not configured
     private final Follower follower;
+    private final FlywheelPIDF pidf = new FlywheelPIDF();
 
     private double targetTicksPerSec = 0;
     private boolean lastShotPossible = false;
@@ -41,6 +45,10 @@ public class FixedShooter extends SubsystemBase {
     private boolean tracking = false;
 
     // ===================== TUNE THESE (all PLACEHOLDERS) =====================
+    /** Flywheel motor name in the robot configuration (same as testShooterAndIntake). */
+    public static String FLYWHEEL_NAME = "shooter";
+    /** Flip if the flywheel spins backwards on positive power (testShooterAndIntake needed this). */
+    public static boolean FLYWHEEL_INVERTED = true;
     /** Which way the shooter fires relative to the robot's front (0 = out the front, Math.PI = out the back). */
     public static double SHOOTER_DIRECTION_RAD = 0.0;
     /** Robot heading must be within this of the aim heading to fire (radians). */
@@ -61,9 +69,13 @@ public class FixedShooter extends SubsystemBase {
     public FixedShooter(HardwareMap hardwareMap, Follower follower) {
         this.follower = follower;
 
-        flywheel = new MotorEx(hardwareMap, "pollenMotor");
-        // setVelocity() uses the hub's built-in velocity PID, which needs RUN_USING_ENCODER
-        flywheel.motorEx.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        flywheel = new MotorEx(hardwareMap, FLYWHEEL_NAME);
+        // Our own PIDF sets raw power, so turn off the hub's built-in velocity loop.
+        // The encoder is still read for getVelocity().
+        flywheel.motorEx.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        flywheel.setRunMode(Motor.RunMode.RawPower);
+        flywheel.setZeroPowerBehavior(Motor.ZeroPowerBehavior.FLOAT); // coast down, don't slam to a stop
+        flywheel.setInverted(FLYWHEEL_INVERTED);
 
         Servo h;
         try {
@@ -79,6 +91,30 @@ public class FixedShooter extends SubsystemBase {
         if (tracking) {
             shoot();
         }
+        // Hold the flywheel at targetTicksPerSec. abs() so a flipped encoder can't make the PIDF run away.
+        flywheel.set(pidf.calculate(targetTicksPerSec, getVelocity()));
+    }
+
+    // ----- flywheel -----
+
+    /** Run the flywheel at a fixed speed (ticks/s), ignoring the shot calculator. Stops tracking. */
+    public void setTargetVelocity(double ticksPerSec) {
+        tracking = false;
+        targetTicksPerSec = Math.max(0, ticksPerSec);
+    }
+
+    public double getTargetVelocity() {
+        return targetTicksPerSec;
+    }
+
+    /** Measured flywheel speed (ticks/s). */
+    public double getVelocity() {
+        return Math.abs(flywheel.getVelocity());
+    }
+
+    /** Power the PIDF sent to the flywheel last loop (0..1). */
+    public double getPower() {
+        return pidf.lastPower();
     }
 
     // ----- target -----
@@ -150,7 +186,7 @@ public class FixedShooter extends SubsystemBase {
 
     public boolean flywheelAtSpeed() {
         return targetTicksPerSec > 0
-                && Math.abs(flywheel.getVelocity() - targetTicksPerSec) <= FLYWHEEL_TOLERANCE_TICKS_PER_SEC;
+                && Math.abs(getVelocity() - targetTicksPerSec) <= FLYWHEEL_TOLERANCE_TICKS_PER_SEC;
     }
 
     /** Shot possible, robot facing the target and flywheel at speed. */
@@ -181,16 +217,14 @@ public class FixedShooter extends SubsystemBase {
         // No turret limit: the robot turns to aim, so keep the flywheel spinning while it turns.
         lastShotPossible = shot != null && shot.possible;
         if (!lastShotPossible) {
-            targetTicksPerSec = 0;
-            flywheel.setVelocity(0);
+            targetTicksPerSec = 0; // periodic() turns the flywheel off
             return;
         }
 
         if (hood != null) {
             hood.setPosition(ShotCalculator.hoodDegToServo(ShotCalculator.launcherFor(BALL), shot.hoodDeg));
         }
-        targetTicksPerSec = exitSpeedToTicksPerSec(shot.exitSpeed);
-        flywheel.setVelocity(targetTicksPerSec);
+        targetTicksPerSec = exitSpeedToTicksPerSec(shot.exitSpeed); // periodic() holds this speed
     }
 
     /** Ball exit speed (in/s) -> flywheel encoder velocity (ticks/s). */
@@ -204,7 +238,8 @@ public class FixedShooter extends SubsystemBase {
     public void stop() {
         tracking = false;
         targetTicksPerSec = 0;
-        flywheel.setVelocity(0);
+        pidf.reset();
+        flywheel.set(0);
     }
 
     /** Wrap an angle to (-pi, pi]. */
